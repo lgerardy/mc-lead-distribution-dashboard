@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MC_Lead Distribution Queue</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117; --surface: #1a1d27; --border: #2a2d3a;
+    --text-primary: #e4e4e7; --text-secondary: #a1a1aa; --text-tertiary: #71717a;
+    --accent: #3b82f6; --danger: #ef4444; --warning: #f59e0b; --success: #22c55e;
+    --danger-bg: rgba(239,68,68,0.1); --warning-bg: rgba(245,158,11,0.1);
+    --info-bg: rgba(59,130,246,0.08);
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg); color: var(--text-primary);
+    line-height: 1.5; padding: 32px; max-width: 1200px; margin: 0 auto;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .subtitle { color: var(--text-tertiary); font-size: 12px; margin-bottom: 24px; }
+  .section { margin-bottom: 32px; }
+  .section-desc { color: var(--text-secondary); font-size: 13px; margin-bottom: 12px; }
+  .divider { border: none; border-top: 1px solid var(--border); margin: 32px 0; }
+
+  /* Stats grid */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .stat-value { font-size: 28px; font-weight: 700; }
+  .stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .stat-danger .stat-value { color: var(--danger); }
+  .stat-success .stat-value { color: var(--success); }
+
+  /* Callout */
+  .callout { border: 1px solid var(--warning); background: var(--warning-bg);
+    border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; }
+  .callout-title { font-weight: 600; font-size: 14px; color: var(--warning); margin-bottom: 4px; }
+  .callout-body { font-size: 13px; color: var(--text-secondary); }
+  .callout-body strong { color: var(--text-primary); }
+
+  /* Two-column layout */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .chart-container { position: relative; height: 200px; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 12px; font-weight: 600; font-size: 12px;
+    color: var(--text-secondary); border-bottom: 1px solid var(--border);
+    background: var(--surface); position: sticky; top: 0; }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  th.right, td.right { text-align: right; }
+  .table-wrap { border: 1px solid var(--border); border-radius: 8px; overflow: auto; max-height: 500px; }
+  tbody tr:nth-child(even) { background: rgba(255,255,255,0.02); }
+  .row-danger { background: var(--danger-bg) !important; }
+  .row-warning { background: var(--warning-bg) !important; }
+  .row-info { background: var(--info-bg) !important; }
+
+  /* Stale header row */
+  .stale-header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .pill { background: rgba(239,68,68,0.15); color: var(--danger); font-size: 12px;
+    font-weight: 600; padding: 2px 10px; border-radius: 12px; border: 1px solid rgba(239,68,68,0.3); }
+
+  /* Footer */
+  .footer { color: var(--text-tertiary); font-size: 11px; margin-top: 24px; line-height: 1.6; }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 32px; color: var(--text-tertiary); font-size: 14px; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    body { padding: 16px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .two-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="section">
+  <h1>MC_Lead Distribution Queue</h1>
+  <div class="subtitle" id="snapshot-line">Loading...</div>
+</div>
+
+<div class="stats" id="stats-grid"></div>
+<div id="callout-container"></div>
+<hr class="divider">
+
+<div class="section">
+  <h2>Queue by Lead Source</h2>
+  <div class="section-desc">Distribution of queued leads across sources (Phone and Chat excluded)</div>
+  <div class="two-col">
+    <div class="chart-container"><canvas id="sourceChart"></canvas></div>
+    <div class="table-wrap" id="source-table-wrap"></div>
+  </div>
+</div>
+
+<hr class="divider">
+
+<div class="section" id="campaign-section">
+  <h2>Queue by Campaign</h2>
+  <div class="section-desc" id="campaign-desc"></div>
+  <div class="two-col">
+    <div class="chart-container"><canvas id="campaignChart"></canvas></div>
+    <div class="table-wrap" id="campaign-table-wrap"></div>
+  </div>
+</div>
+
+<hr class="divider">
+
+<div class="section">
+  <div class="stale-header">
+    <h2>Stale Leads (Waiting &gt; 1 Hour)</h2>
+    <span class="pill" id="stale-pill"></span>
+  </div>
+  <div class="section-desc">Sorted oldest first. These leads have not been distributed within the 1-hour threshold.</div>
+  <div class="table-wrap" id="stale-table-wrap"></div>
+</div>
+
+<div class="footer" id="footer"></div>
+
+<script>
+const STALE_THRESHOLD_MS = 60 * 60 * 1000;
+let sourceChartInstance = null;
+let campaignChartInstance = null;
+
+function formatAge(createdDate, snapshotTime) {
+  const diffMs = new Date(snapshotTime).getTime() - new Date(createdDate).getTime();
+  const hours = Math.floor(diffMs / (1000 * 60 * 60));
+  const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    return days + 'd ' + (hours % 24) + 'h';
+  }
+  return hours + 'h ' + minutes + 'm';
+}
+
+function formatCreated(dateStr) {
+  return new Date(dateStr).toLocaleString('en-US', {
+    timeZone: 'America/Chicago', month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', hour12: true
+  });
+}
+
+function isStale(createdDate, snapshotTime) {
+  return new Date(snapshotTime).getTime() - new Date(createdDate).getTime() > STALE_THRESHOLD_MS;
+}
+
+function getRowTone(createdDate, snapshotTime) {
+  const hours = (new Date(snapshotTime).getTime() - new Date(createdDate).getTime()) / (1000 * 60 * 60);
+  if (hours >= 48) return 'row-danger';
+  if (hours >= 24) return 'row-warning';
+  if (hours >= 1) return 'row-info';
+  return '';
+}
+
+function formatSnapshot(ts) {
+  return new Date(ts).toLocaleString('en-US', {
+    timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit', hour12: true
+  }) + ' CDT';
+}
+
+const chartColors = ['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#22c55e','#06b6d4','#f97316'];
+
+function render(data) {
+  const { snapshotTime, leads, campaigns } = data;
+  const total = leads.length;
+
+  const sourceCounts = {};
+  leads.forEach(l => { sourceCounts[l.leadSource] = (sourceCounts[l.leadSource] || 0) + 1; });
+  const sources = Object.entries(sourceCounts).sort((a, b) => b[1] - a[1]);
+
+  const staleLeads = leads.filter(l => isStale(l.createdDate, snapshotTime));
+  const staleCount = staleLeads.length;
+
+  // Snapshot line
+  document.getElementById('snapshot-line').textContent =
+    'Snapshot: ' + formatSnapshot(snapshotTime) +
+    ' | Record type: MC_Lead | Excludes: Phone, Chat, Disqualified';
+
+  // Stats
+  const statsGrid = document.getElementById('stats-grid');
+  const sourceStats = sources.map(([s, c]) => ({ label: s + ' Source', value: c, cls: '' }));
+  const statItems = [
+    { label: 'Total in Queue', value: total, cls: '' },
+    ...sourceStats,
+    { label: 'Waiting > 1 Hour', value: staleCount, cls: staleCount > 0 ? 'stat-danger' : 'stat-success' }
+  ];
+  statsGrid.innerHTML = statItems.map(s =>
+    '<div class="stat ' + s.cls + '"><div class="stat-value">' + s.value +
+    '</div><div class="stat-label">' + s.label + '</div></div>'
+  ).join('');
+
+  // Callout
+  const calloutEl = document.getElementById('callout-container');
+  if (staleCount > 0 && total > 0) {
+    const oldest = leads[0];
+    const age = formatAge(oldest.createdDate, snapshotTime);
+    const msg = staleCount === total
+      ? 'All leads in the queue exceed the 1-hour threshold.'
+      : (total - staleCount) + ' lead(s) are under 1 hour.';
+    calloutEl.innerHTML =
+      '<div class="callout"><div class="callout-title">' + staleCount + ' leads waiting over 1 hour</div>' +
+      '<div class="callout-body">The oldest lead has been in queue for <strong>' + age + '</strong>. ' + msg + '</div></div>';
+  } else if (total === 0) {
+    calloutEl.innerHTML =
+      '<div class="callout" style="border-color:var(--success);background:rgba(34,197,94,0.1)">' +
+      '<div class="callout-title" style="color:var(--success)">Queue is empty</div>' +
+      '<div class="callout-body">All MC_Lead records have been distributed.</div></div>';
+  } else {
+    calloutEl.innerHTML = '';
+  }
+
+  // Source chart
+  if (sourceChartInstance) sourceChartInstance.destroy();
+  const sourceCtx = document.getElementById('sourceChart').getContext('2d');
+  if (sources.length > 0) {
+    sourceChartInstance = new Chart(sourceCtx, {
+      type: 'bar',
+      data: {
+        labels: sources.map(s => s[0]),
+        datasets: [{ data: sources.map(s => s[1]), backgroundColor: chartColors.slice(0, sources.length), borderRadius: 4 }]
+      },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#71717a' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { ticks: { color: '#a1a1aa' }, grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  // Source table
+  const sourceTableWrap = document.getElementById('source-table-wrap');
+  if (sources.length > 0) {
+    sourceTableWrap.innerHTML = '<table><thead><tr><th>Lead Source</th><th class="right">Count</th><th class="right">% of Queue</th></tr></thead><tbody>' +
+      sources.map(([s, c]) =>
+        '<tr><td>' + s + '</td><td class="right">' + c + '</td><td class="right">' +
+        (total > 0 ? ((c / total) * 100).toFixed(1) : '0.0') + '%</td></tr>'
+      ).join('') + '</tbody></table>';
+  } else {
+    sourceTableWrap.innerHTML = '<div class="empty">No leads in queue</div>';
+  }
+
+  // Campaign section
+  const campaignSection = document.getElementById('campaign-section');
+  const campaignTotal = campaigns.reduce((s, c) => s + c.count, 0);
+  const noCampaign = total - campaignTotal;
+  document.getElementById('campaign-desc').textContent =
+    'Campaigns associated with queued leads via CampaignMember.' +
+    (noCampaign > 0 ? ' ' + noCampaign + ' leads have no campaign association.' : '');
+
+  if (campaignChartInstance) campaignChartInstance.destroy();
+  const campaignCtx = document.getElementById('campaignChart').getContext('2d');
+  if (campaigns.length > 0) {
+    campaignChartInstance = new Chart(campaignCtx, {
+      type: 'doughnut',
+      data: {
+        labels: campaigns.map(c => c.name),
+        datasets: [{ data: campaigns.map(c => c.count), backgroundColor: chartColors.slice(0, campaigns.length), borderWidth: 0 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '55%',
+        plugins: { legend: { position: 'bottom', labels: { color: '#a1a1aa', font: { size: 11 }, padding: 8 } } }
+      }
+    });
+    document.getElementById('campaign-table-wrap').innerHTML =
+      '<table><thead><tr><th>Campaign</th><th class="right">Leads</th></tr></thead><tbody>' +
+      campaigns.map(c => '<tr><td>' + c.name + '</td><td class="right">' + c.count + '</td></tr>').join('') +
+      '</tbody></table>';
+  } else {
+    campaignSection.style.display = campaigns.length === 0 && total > 0 ? 'block' : (total === 0 ? 'none' : 'block');
+    document.getElementById('campaign-table-wrap').innerHTML = '<div class="empty">No campaign associations</div>';
+  }
+
+  // Stale pill
+  document.getElementById('stale-pill').textContent = staleCount + ' leads';
+
+  // Stale leads table
+  const staleWrap = document.getElementById('stale-table-wrap');
+  if (staleLeads.length > 0) {
+    staleWrap.innerHTML = '<table><thead><tr>' +
+      '<th>Lead ID</th><th>Source</th><th>Contact Size</th><th>Language</th><th>Region</th><th>Tier</th><th>Created</th><th class="right">Age</th>' +
+      '</tr></thead><tbody>' +
+      staleLeads.map(lead =>
+        '<tr class="' + getRowTone(lead.createdDate, snapshotTime) + '">' +
+        '<td>' + lead.id + '</td>' +
+        '<td>' + lead.leadSource + '</td>' +
+        '<td>' + (lead.contactSize || '--') + '</td>' +
+        '<td>' + (lead.preferredLanguage || '--') + '</td>' +
+        '<td>' + (lead.salesRegion || '--') + '</td>' +
+        '<td>' + (lead.salesTier || '--') + '</td>' +
+        '<td>' + formatCreated(lead.createdDate) + '</td>' +
+        '<td class="right">' + formatAge(lead.createdDate, snapshotTime) + '</td></tr>'
+      ).join('') + '</tbody></table>';
+  } else {
+    staleWrap.innerHTML = '<div class="empty">No stale leads -- all leads are under 1 hour old</div>';
+  }
+
+  // Footer
+  document.getElementById('footer').innerHTML =
+    'Source: Salesforce CXM Production | Filters: RecordType = MC_Lead, ' +
+    'LeadSource excludes Phone and Chat, Status excludes Disqualified, ' +
+    'Owner in Lead Administrator / Segment Integration / Lead Router Integration | ' +
+    'Window: last 5 days<br>Page auto-refreshes every 5 minutes.';
+}
+
+async function loadData() {
+  try {
+    const resp = await fetch('data.json?t=' + Date.now());
+    const data = await resp.json();
+    render(data);
+  } catch (e) {
+    document.getElementById('snapshot-line').textContent = 'Error loading data: ' + e.message;
+  }
+}
+
+loadData();
+setInterval(loadData, 5 * 60 * 1000);
+</script>
+</body>
+</html>

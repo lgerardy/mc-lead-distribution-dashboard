@@ -1,0 +1,31 @@
+{
+  "snapshotTime": "2026-06-12T18:42:00Z",
+  "filters": {
+    "recordType": "MC_Lead",
+    "excludedSources": ["Phone", "Chat"],
+    "excludedStatuses": ["Disqualified"],
+    "queueOwners": ["Lead Administrator", "Segment Integration", "Lead Router Integration"],
+    "window": "Last 5 days"
+  },
+  "leads": [
+    {
+      "id": "00QQn00000l5wptMAA",
+      "leadSource": "Web",
+      "createdDate": "2026-06-12T18:15:16.000+0000",
+      "contactSize": "130,001 - 200,000",
+      "preferredLanguage": "Spanish",
+      "salesRegion": "LATAM",
+      "salesTier": "Tier 2"
+    },
+    {
+      "id": "00QQn00000l5xFhMAI",
+      "leadSource": "Web",
+      "createdDate": "2026-06-12T18:17:01.000+0000",
+      "contactSize": "0 - 500",
+      "preferredLanguage": "Spanish",
+      "salesRegion": "LATAM",
+      "salesTier": "Tier 1"
+    }
+  ],
+  "campaigns": []
+}
